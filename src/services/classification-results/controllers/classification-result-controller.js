@@ -1,3 +1,4 @@
+import { Client } from '@gradio/client';
 import fs from 'fs';
 import ClassificationResultRepositories from '../repositories/classification-result-repositories.js';
 import SessionRepositories from '../../sessions/repositories/session-repositories.js';
@@ -5,6 +6,7 @@ import response from '../../../utils/response.js';
 import InvariantError from '../../../exceptions/invariant-error.js';
 import NotFoundError from '../../../exceptions/not-found-error.js';
 import AuthorizationError from '../../../exceptions/authorization-error.js';
+import { diagnosisMap, riskMap } from '../../../utils/classification.js';
 
 export const makePrediction = async (req, res, next) => {
   const { sessionId } = req.params;
@@ -21,21 +23,32 @@ export const makePrediction = async (req, res, next) => {
   const fileBuffer = await fs.promises.readFile(image.path);
   const blob = new Blob([fileBuffer], { type: image.mimetype });
 
-  const formData = new FormData();
-  formData.append('image', blob, image.filename);
-
-  const modelResponse = await fetch(`${process.env.MODEL_PROTOCOL}://${process.env.MODEL_HOST}:${process.env.MODEL_PORT}/predict`, {
-    method: 'POST',
-    body: formData,
+  const client = await Client.connect('Henoch10/teraliteskin');
+  const modelResponse = await client.predict('/predict_skin', {
+    img: blob,
   });
 
-  if (!modelResponse.ok) {
-    const err = await modelResponse.json();
-    console.error(err);
-    return next(new InvariantError('Error while trying to create prediction'));
-  }
+  const label = modelResponse.data[0].label;
+  const diagnosis = diagnosisMap[label];
+  const confidence = modelResponse.data[0].confidences.find((item) => item.label === label).confidence;
+  const riskLevel = riskMap[label];
+  const predictedClass = diagnosis;
+  const probabilities = modelResponse.data[0].confidences.map((item) => ({
+    ...item,
+    label: diagnosisMap[item.label]
+  }));
 
-  const modelResponseJson = await modelResponse.json();
+  console.log(probabilities);
+
+  const modelResponseJson = {
+    diagnosis,
+    confidence,
+    riskLevel,
+    predictedClass,
+    probabilities
+  };
+
+  console.log(modelResponseJson);
 
   try {
     const id = await ClassificationResultRepositories.createClassificationResult(sessionId, modelResponseJson);
