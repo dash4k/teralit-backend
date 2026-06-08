@@ -18,10 +18,15 @@ export const createSession = async (req, res, next) => {
 
 export const listSessions = async (req, res, next) => {
   const { id: userId } = req.user;
+  const { page=1, limit=1 } = req.query;
+  const skip = (page - 1) * limit;
 
   try {
-    const sessions = await SessionRepositories.getUserSessions(userId);
-    return response(res, 200, 'Sessions listed', { sessions });
+    const allSessions = await SessionRepositories.getUserSessions(userId);
+    const totalSessions = allSessions.length;
+    const totalPages = Math.ceil(totalSessions / limit);
+    const sessions = allSessions.splice(skip, limit);
+    return response(res, 200, 'Sessions listed', { sessions, totalPages });
   } catch (error) {
     console.error('error: ', error.message);
     return next(new InvariantError('Error while trying to list sessions'));
