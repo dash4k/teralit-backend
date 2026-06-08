@@ -19,14 +19,13 @@ class MessageRepositories {
 
   async getMessages(sessionId) {
     const result = await this._pool.query({
-      text: 'SELECT role, content, created_at FROM messages WHERE session_id = $1',
+      text: 'SELECT role, content FROM messages WHERE session_id = $1 ORDER BY created_at LIMIT 2',
       values: [sessionId],
     });
 
     return result.rows.map((message) => ({
       role: message.role,
       content: message.content,
-      createdAt: message.created_at,
     }));
   }
 }
